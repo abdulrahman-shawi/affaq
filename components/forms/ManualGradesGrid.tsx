@@ -247,7 +247,19 @@ export default function ManualGradesGrid({
       await refetchGrades();
       onSaved?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "حدث خطأ غير متوقع");
+      // TypeError من fetch يعني فشلًا شبكيًا بلا ردّ من الخادم أصلًا
+      // (انقطاع إنترنت أو خادم لا يستجيب) — نعرض السبب الحقيقي بدل
+      // رسالة المتصفح الخام «Failed to fetch»
+      if (err instanceof TypeError) {
+        setError(
+          navigator.onLine
+            ? "وصل الطلب إلى الخادم لكنه لم يستجب — أعد المحاولة، وإن تكرر الخطأ فالخادم متوقف أو بطيء"
+            : "لا يوجد اتصال بالإنترنت — أعد المحاولة بعد عودة الاتصال"
+        );
+      } else {
+        setError(err instanceof Error ? err.message : "حدث خطأ غير متوقع");
+      }
+      console.error("فشل حفظ الدرجات:", err);
     } finally {
       setSaving(false);
     }
