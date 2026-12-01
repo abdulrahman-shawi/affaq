@@ -54,8 +54,12 @@ export default function StudentDashboard() {
     null;
   const remaining = totalDue != null ? Math.max(0, totalDue - totalPaid) : null;
 
+  // درجة الصفر لا تظهر للطالب — الخلية الفارغة في شبكة الرصد تُحفظ صفرًا
   const myGrades = useMemo(
-    () => grades.filter((g) => g.studentId === me?.id).slice(0, 5),
+    () =>
+      grades
+        .filter((g) => g.studentId === me?.id && g.score > 0)
+        .slice(0, 5),
     [grades, me]
   );
 
