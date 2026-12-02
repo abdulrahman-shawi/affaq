@@ -9,11 +9,13 @@ import { Badge } from "@/components/ui/badge";
 import StatCard from "@/components/shared/StatCard";
 import TodaySessionsCard from "@/components/shared/TodaySessionsCard";
 import EmptyState from "@/components/shared/EmptyState";
+import GradeDetailsDialog from "@/components/shared/GradeDetailsDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useStudents } from "@/hooks/useStudents";
 import { useAssignments } from "@/hooks/useAssignments";
 import { useAttendance } from "@/hooks/useAttendance";
 import { formatCurrency, formatDate } from "@/app/lib/utils";
+import { groupGrades, gradeTypeLabels } from "@/app/lib/gradeGroups";
 import type { GradeDTO, PaymentDTO } from "@/types";
 
 export default function StudentDashboard() {
@@ -54,13 +56,27 @@ export default function StudentDashboard() {
     null;
   const remaining = totalDue != null ? Math.max(0, totalDue - totalPaid) : null;
 
-  // درجة الصفر لا تظهر للطالب — الخلية الفارغة في شبكة الرصد تُحفظ صفرًا
   const myGrades = useMemo(
-    () =>
-      grades
-        .filter((g) => g.studentId === me?.id && g.score > 0)
-        .slice(0, 5),
+    () => grades.filter((g) => g.studentId === me?.id),
     [grades, me]
+  );
+
+  // نفس منطق صفحة درجاتي: الدرجات تُجمّع ملفات، والمواد التي درجتها 0
+  // (الخلية الفارغة في شبكة الرصد تُحفظ صفرًا) تُخفى — فيظهر للطالب ما
+  // رُصد له فعلًا فقط، والملف كله بلا درجات يختفي من القائمة
+  const latestGradeGroups = useMemo(
+    () =>
+      groupGrades(myGrades)
+        .map((gr) => ({ ...gr, scored: gr.items.filter((i) => i.score > 0) }))
+        .filter((gr) => gr.scored.length > 0)
+        .slice(0, 5),
+    [myGrades]
+  );
+
+  // عدد الدرجات المرصودة فعلًا — بلا أصفار الخلايا غير المرصودة
+  const scoredCount = useMemo(
+    () => myGrades.filter((g) => g.score > 0).length,
+    [myGrades]
   );
 
   const upcoming = useMemo(
@@ -99,7 +115,7 @@ export default function StudentDashboard() {
         />
         <StatCard
           title="درجات مرصودة"
-          value={myGrades.length}
+          value={scoredCount}
           icon={ClipboardList}
           iconClassName="text-blue-600"
           iconBgClassName="bg-blue-500/10"
@@ -159,24 +175,34 @@ export default function StudentDashboard() {
             <CardTitle className="text-base">أحدث الدرجات</CardTitle>
           </CardHeader>
           <CardContent>
-            {myGrades.length === 0 ? (
+            {latestGradeGroups.length === 0 ? (
               <EmptyState icon={ClipboardList} title="لا توجد درجات بعد" />
             ) : (
               <div className="space-y-2">
-                {myGrades.map((g) => (
+                {latestGradeGroups.map((gr) => (
                   <div
-                    key={g.id}
-                    className="flex items-center justify-between rounded-md border p-3"
+                    key={gr.key}
+                    className="flex items-center justify-between gap-2 rounded-md border p-3"
                   >
                     <div>
-                      <p className="font-medium">{g.subject}</p>
+                      <p className="font-medium">{gr.name}</p>
                       <p className="text-sm text-muted-foreground">
-                        {formatDate(g.date)}
+                        {gradeTypeLabels[gr.type] ?? gr.type} ·{" "}
+                        {formatDate(gr.date)}
                       </p>
                     </div>
-                    <Badge variant="success">
-                      {g.score} / {g.maxScore}
-                    </Badge>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {gr.scored.map((i) => (
+                        <Badge key={i.id} variant="success">
+                          {gr.scored.length > 1 ? `${i.subject}: ` : ""}
+                          {i.score} / {i.maxScore}
+                        </Badge>
+                      ))}
+                      <GradeDetailsDialog
+                        grade={gr.scored[0]}
+                        items={gr.scored}
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
