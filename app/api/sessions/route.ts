@@ -50,7 +50,10 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     const sessionUser = await getSessionUser();
-    if (!sessionUser || !["admin", "teacher"].includes(sessionUser.role)) {
+    if (
+      !sessionUser ||
+      !["admin", "teacher", "supervisor"].includes(sessionUser.role)
+    ) {
       return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
     }
 
@@ -80,6 +83,18 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
       }
       effectiveTeacherId = me.id;
+    }
+
+    // المشرف يبدأ حصص معلمات نطاقه وصفوفه فقط
+    if (sessionUser.role === "supervisor") {
+      const scope = await getSupervisorScope(sessionUser);
+      if (
+        !scope ||
+        !scope.visibleTeacherIds.includes(effectiveTeacherId) ||
+        !scope.classOrders.includes(Number(grade))
+      ) {
+        return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+      }
     }
 
     // بدء الحصة من الجدول idempotent: نفس المعلم والمادة والصف في نفس اليوم

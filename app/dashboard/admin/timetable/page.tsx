@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { BookOpen, CalendarDays, CalendarSync, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BookOpen, CalendarDays, CalendarSync, ClipboardCheck, Pencil, Play, Plus, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import TimetableGrid, { DAY_LABELS } from "@/components/shared/TimetableGrid";
 import TimetableSlotForm from "@/components/forms/TimetableSlotForm";
+import AttendanceDialog from "@/components/forms/AttendanceDialog";
 import ConfirmDialog from "@/components/shared/ConfirmDialog";
 import Loading from "@/components/shared/Loading";
 import StatCard from "@/components/shared/StatCard";
 import { useToast } from "@/components/ui/toaster";
 import { useClasses } from "@/hooks/useClasses";
 import { useTimetable } from "@/hooks/useTimetable";
+import type { SessionDTO, TimetableSlotDTO } from "@/types";
 
 const selectClass =
   "flex h-9 w-full max-w-xs rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -25,6 +27,63 @@ export default function AdminTimetablePage() {
     new Date().toISOString().slice(0, 10)
   );
   const [generating, setGenerating] = useState(false);
+  const [todaySessions, setTodaySessions] = useState<SessionDTO[]>([]);
+  const [starting, setStarting] = useState<string | null>(null);
+
+  // حصص اليوم — لإظهار بدء الجلسة/تسجيل الحضور على مرات اليوم في الجدول
+  const refetchTodaySessions = useCallback(async () => {
+    try {
+      const res = await fetch("/api/sessions");
+      const all: SessionDTO[] = res.ok ? await res.json() : [];
+      const today = new Date().toDateString();
+      setTodaySessions(
+        all.filter((s) => new Date(s.date).toDateString() === today)
+      );
+    } catch {
+      setTodaySessions([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    refetchTodaySessions();
+  }, [refetchTodaySessions]);
+
+  // بدء حصة اليوم من المرة: تُنشأ بمعلمها والمادة والصف ورابط زوم تلقائيًا
+  async function startSession(slot: TimetableSlotDTO) {
+    if (slot.class?.order === undefined) return;
+    setStarting(slot.id);
+    try {
+      const res = await fetch("/api/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          teacherId: slot.teacherId,
+          grade: slot.class.order,
+          subject: slot.subject,
+          date: new Date().toISOString(),
+          zoomLink: slot.zoomLink || undefined,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error ?? "فشل في بدء الحصة");
+      }
+      toast({
+        variant: "success",
+        title: "بدأت الحصة",
+        description: "يمكنك الآن تسجيل الحضور",
+      });
+      await refetchTodaySessions();
+    } catch (err) {
+      toast({
+        variant: "destructive",
+        title: "فشل بدء الحصة",
+        description: err instanceof Error ? err.message : "حدث خطأ غير متوقع",
+      });
+    } finally {
+      setStarting(null);
+    }
+  }
 
   async function handleGenerate() {
     setGenerating(true);
@@ -166,8 +225,47 @@ export default function AdminTimetablePage() {
 
           <TimetableGrid
           slots={slots}
-          renderActions={(slot) => (
+          renderActions={(slot) => {
+            // حصة اليوم المطابقة للمرة (نفس المعلم والمادة والصف) إن وُجدت
+            const todaySession =
+              new Date().getDay() === slot.dayOfWeek
+                ? todaySessions.find(
+                    (s) =>
+                      s.teacherId === slot.teacherId &&
+                      s.subject === slot.subject &&
+                      s.grade === slot.class?.order
+                  )
+                : undefined;
+            return (
             <>
+              {new Date().getDay() === slot.dayOfWeek &&
+                (todaySession ? (
+                  <AttendanceDialog
+                    session={todaySession}
+                    onSuccess={refetchTodaySessions}
+                    trigger={
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        title="تسجيل الحضور"
+                      >
+                        <ClipboardCheck className="h-3.5 w-3.5 text-emerald-700" />
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    title="بدء الحصة"
+                    disabled={starting === slot.id}
+                    onClick={() => startSession(slot)}
+                  >
+                    <Play className="h-3.5 w-3.5 text-emerald-700" />
+                  </Button>
+                ))}
               <TimetableSlotForm
                 slot={slot}
                 classId={classId}
@@ -190,7 +288,8 @@ export default function AdminTimetablePage() {
                 }
               />
             </>
-          )}
+            );
+          }}
         />
         </>
       )}
