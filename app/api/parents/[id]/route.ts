@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { isAdminAreaRole } from "@/app/lib/roles";
+import { getSupervisorClassIds } from "@/app/lib/supervisorScope";
 import { userPublicSelect } from "@/app/lib/userSelect";
 import { isPhoneTaken } from "@/app/lib/phone";
 
@@ -26,7 +27,26 @@ export async function PATCH(
       return NextResponse.json({ error: "ولي الأمر غير موجود" }, { status: 404 });
     }
 
+    // المشرف يعدّل أولياء أمور لهذا أبناء في صفوف إشرافه فقط
+    const scoped = await getSupervisorClassIds(sessionUser);
+    if (scoped) {
+      const inScope = await prisma.parent.findFirst({
+        where: { id: params.id, children: { some: { classId: { in: scoped } } } },
+        select: { id: true },
+      });
+      if (!inScope) {
+        return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+      }
+    }
+
     const body = await req.json();
+    // تغيير كلمة المرور حق الأدمن وحده — كما في المعلمين
+    if (scoped && body.password !== undefined) {
+      return NextResponse.json(
+        { error: "تغيير كلمة المرور للأدمن فقط" },
+        { status: 403 }
+      );
+    }
     const { name, email, phone, password, phones } = body;
 
     if (!name) {
@@ -86,6 +106,12 @@ export async function DELETE(
   try {
     const sessionUser = await getSessionUser();
     if (!isAdminAreaRole(sessionUser?.role)) {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+    }
+
+    // حذف الحسابات عمل مدمر — الأدمن وحده (ولي الأمر المؤهل للحذف بلا أبناء
+    // لا يقع ضمن نطاق أي مشرف أصلًا)
+    if (sessionUser?.role !== "admin") {
       return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
     }
 

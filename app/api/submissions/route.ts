@@ -43,12 +43,11 @@ export async function GET() {
           {
             student: { classId: { in: scope.unrestrictedClassIds } },
           },
-          {
-            student: { classId: { in: scope.restrictedClassIds } },
-            assignment: {
-              subject: { in: scope.restrictedSubjectNames },
-            },
-          },
+          // كل صف مقيد مع مواد معلماته فيه فقط
+          ...scope.restrictedPairs.map((p) => ({
+            student: { classId: p.classId },
+            assignment: { subject: { in: p.subjectNames } },
+          })),
         ],
       };
     }
@@ -88,18 +87,56 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "بيانات ناقصة" }, { status: 400 });
     }
 
-    const submission = await prisma.submission.create({
-      data: {
-        assignmentId,
-        studentId,
-        fileUrl: fileUrl || null,
-        text: text || null,
-      },
-      include: {
-        student: { include: { user: { select: userPublicSelect } } },
-        assignment: { include: { teacher: true } },
-      },
+    // التسليم حق الطلاب فقط — ولا يستطيع الطالب التسليم باسم زميله:
+    // studentId المقبول هو سجل الطالب المسجل دخوله فحسب
+    if (sessionUser.role !== "student") {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+    }
+    const me = await prisma.student.findUnique({
+      where: { userId: sessionUser.id },
+      select: { id: true, status: true },
     });
+    if (!me || me.id !== studentId) {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+    }
+    if (me.status !== "active") {
+      return NextResponse.json({ error: "الحساب موقوف" }, { status: 403 });
+    }
+
+    const assignment = await prisma.assignment.findUnique({
+      where: { id: assignmentId },
+      select: { id: true },
+    });
+    if (!assignment) {
+      return NextResponse.json({ error: "الواجب غير موجود" }, { status: 404 });
+    }
+
+    // تسليم واحد لكل طالب لكل واجب — إعادة التسليم تحدث السجل القديم بدل تكراره
+    const existing = await prisma.submission.findFirst({
+      where: { assignmentId, studentId },
+      select: { id: true },
+    });
+    const submission = existing
+      ? await prisma.submission.update({
+          where: { id: existing.id },
+          data: { fileUrl: fileUrl || null, text: text || null, submittedAt: new Date() },
+          include: {
+            student: { include: { user: { select: userPublicSelect } } },
+            assignment: { include: { teacher: true } },
+          },
+        })
+      : await prisma.submission.create({
+          data: {
+            assignmentId,
+            studentId,
+            fileUrl: fileUrl || null,
+            text: text || null,
+          },
+          include: {
+            student: { include: { user: { select: userPublicSelect } } },
+            assignment: { include: { teacher: true } },
+          },
+        });
 
     // إشعار المعلم صاحب الواجب بالتسليم
     // الواجبات القديمة بلا معلم: نُشعِر معلمي صفوف نفس المرحلة
@@ -149,6 +186,17 @@ export async function PATCH(req: Request) {
     });
     if (!existing) {
       return NextResponse.json({ error: "التسليم غير موجود" }, { status: 404 });
+    }
+
+    // المعلم يصحّح تسليمات واجباته هو فقط — واجب زميل أو واجب بلا معلم للأدمن
+    if (sessionUser.role === "teacher") {
+      const me = await prisma.teacher.findUnique({
+        where: { userId: sessionUser.id },
+        select: { id: true },
+      });
+      if (!me || existing.assignment.teacherId !== me.id) {
+        return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+      }
     }
 
     const score = Number(grade);

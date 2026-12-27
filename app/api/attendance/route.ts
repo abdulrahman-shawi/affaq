@@ -153,16 +153,45 @@ export async function POST(req: Request) {
       }
     }
 
+    // المعلم يسجّل حضور حصصه هو فقط — ملكية sessionId إلزامية قبل أي كتابة
+    if (sessionUser.role === "teacher") {
+      const me = await prisma.teacher.findUnique({
+        where: { userId: sessionUser.id },
+        select: { id: true },
+      });
+      const session = await prisma.session.findUnique({
+        where: { id: sessionId },
+        select: { teacherId: true },
+      });
+      if (!session || session.teacherId !== me?.id) {
+        return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+      }
+    }
+
+    const VALID_STATUSES = ["present", "absent", "late"];
+
     // تسجيل جماعي: استبدال سجلات الحصة بالكامل (لشاشة تسجيل حضور الصف)
     if (sessionId && Array.isArray(records)) {
       const data = records
-        .filter((r: { studentId?: string; status?: string }) => r.studentId && r.status)
+        .filter(
+          (r: { studentId?: string; status?: string }) =>
+            r.studentId &&
+            typeof r.status === "string" &&
+            VALID_STATUSES.includes(r.status)
+        )
         .map((r: { studentId: string; status: string; note?: string }) => ({
           sessionId,
           studentId: r.studentId,
           status: r.status,
           note: r.note || null,
         }));
+      // سجلات فارغة أو كلها بلا حالة صالحة لا تمحو شيئًا — رفض صريح يكشف الخطأ
+      if (data.length === 0) {
+        return NextResponse.json(
+          { error: "لا توجد سجلات صالحة للحفظ" },
+          { status: 400 }
+        );
+      }
       const [, created] = await prisma.$transaction([
         prisma.attendance.deleteMany({ where: { sessionId } }),
         prisma.attendance.createMany({ data }),
@@ -173,11 +202,29 @@ export async function POST(req: Request) {
     if (!sessionId || !studentId || !status) {
       return NextResponse.json({ error: "بيانات ناقصة" }, { status: 400 });
     }
+    if (!VALID_STATUSES.includes(status)) {
+      return NextResponse.json({ error: "حالة حضور غير صالحة" }, { status: 400 });
+    }
 
-    const attendance = await prisma.attendance.create({
-      data: { sessionId, studentId, status, note: note || null },
-      include: { student: { include: { user: { select: userPublicSelect } } }, session: true },
+    // إعادة تسجيل حضور الطالب تحدّث سجله بدل تكراره
+    const include = {
+      student: { include: { user: { select: userPublicSelect } } },
+      session: true,
+    } as const;
+    const prev = await prisma.attendance.findFirst({
+      where: { sessionId, studentId },
+      select: { id: true },
     });
+    const attendance = prev
+      ? await prisma.attendance.update({
+          where: { id: prev.id },
+          data: { status, note: note || null },
+          include,
+        })
+      : await prisma.attendance.create({
+          data: { sessionId, studentId, status, note: note || null },
+          include,
+        });
 
     return NextResponse.json(attendance, { status: 201 });
   } catch {

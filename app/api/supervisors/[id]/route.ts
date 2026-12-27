@@ -179,6 +179,16 @@ export async function PATCH(
         }),
       ]);
     } else {
+      // تعديل الصفوف دون تعيينات يجب أن يسحب تعيينات الصفوف المُزالة —
+      // وإلا بقيت صلاحيات معلمات صفوف لم يعد المشرف يشرف عليها
+      if (Array.isArray(classIds)) {
+        await prisma.supervisorTeacher.deleteMany({
+          where: {
+            supervisorId: params.id,
+            classId: { notIn: classIds },
+          },
+        });
+      }
       updated = await prisma.user.update({
         where: { id: params.id },
         data: updateData,

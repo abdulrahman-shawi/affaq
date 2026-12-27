@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import PhoneInput from "@/components/ui/phone-input";
 import { Plus, X } from "lucide-react";
 import { useToast } from "@/components/ui/toaster";
+import { useAuth } from "@/hooks/useAuth";
 import type { ParentDTO } from "@/types";
 
 const emptyForm = { name: "", email: "", password: "", phone: "" };
@@ -29,6 +30,9 @@ export default function ParentForm({
   onSuccess?: () => void;
 }) {
   const isEdit = Boolean(parent);
+  // تغيير كلمة المرور للأدمن فقط — واجهة المشرف لا تعرض الحقل أصلًا
+  const { role } = useAuth();
+  const canSetPassword = role === "admin";
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -122,16 +126,20 @@ export default function ParentForm({
           </div>
           <div className="space-y-2">
             <Label htmlFor="parent-password">كلمة المرور</Label>
-            <Input
-              id="parent-password"
-              type="password"
-              dir="ltr"
-              placeholder={
-                isEdit ? "اتركه فارغًا للإبقاء على الحالية" : "123456 افتراضيًا"
-              }
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-            />
+            {canSetPassword ? (
+              <Input
+                id="parent-password"
+                type="password"
+                dir="ltr"
+                placeholder={
+                  isEdit ? "اتركه فارغًا للإبقاء على الحالية" : "123456 افتراضيًا"
+                }
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+              />
+            ) : (
+              <Input id="parent-password" disabled value="••••••" dir="ltr" />
+            )}
           </div>
           <div className="space-y-2">
             <Label htmlFor="parent-phone">رقم الهاتف الأساسي</Label>

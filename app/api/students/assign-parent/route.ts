@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { isAdminAreaRole } from "@/app/lib/roles";
+import { getSupervisorClassIds } from "@/app/lib/supervisorScope";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,20 @@ export async function POST(req: Request) {
 
     if (!Array.isArray(studentIds) || studentIds.length === 0) {
       return NextResponse.json({ error: "لم يتم تحديد طلاب" }, { status: 400 });
+    }
+
+    // المشرف يربط أبناء أولياء أمور صفوفه فقط — أي طالب خارج نطاقه مرفوض
+    const scoped = await getSupervisorClassIds(sessionUser);
+    if (scoped) {
+      const inScope = await prisma.student.count({
+        where: { id: { in: studentIds }, classId: { in: scoped } },
+      });
+      if (inScope !== studentIds.length) {
+        return NextResponse.json(
+          { error: "غير مصرح — طلاب خارج نطاق الإشراف" },
+          { status: 403 }
+        );
+      }
     }
 
     if (parentId !== null) {

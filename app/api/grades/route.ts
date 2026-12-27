@@ -7,7 +7,7 @@ import { getTeacherClassIds } from "@/app/lib/teacherScope";
 
 export const dynamic = "force-dynamic";
 
-// المشرف يُحصر بصفوف الإشراف، والمعلم بصفوفه — وغيرهما بلا تقييد
+// Ø§ÙÙØ´Ø±Ù ÙÙØ­ØµØ± Ø¨ØµÙÙÙ Ø§ÙØ¥Ø´Ø±Ø§ÙØ ÙØ§ÙÙØ¹ÙÙ Ø¨ØµÙÙÙÙ â ÙØºÙØ±ÙÙØ§ Ø¨ÙØ§ ØªÙÙÙØ¯
 async function getScopedClassIds(sessionUser: { id: string; role: string }) {
   return (
     (await getSupervisorClassIds(sessionUser)) ??
@@ -19,14 +19,14 @@ export async function GET(req: Request) {
   try {
     const sessionUser = await getSessionUser();
     if (!sessionUser) {
-      return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
+      return NextResponse.json({ error: "ØºÙØ± ÙØµØ±Ø­" }, { status: 401 });
     }
     const supervisorScope = await getSupervisorScope(sessionUser);
     const teacherScoped = supervisorScope
       ? null
       : await getTeacherClassIds(sessionUser);
-    // المعلم يرى درجات مواده المرتبطة به فقط ضمن صفوفه —
-    // بلا هذا الفلتر يظهر له رصد معلمي المواد الأخرى في صفوفه
+    // Ø§ÙÙØ¹ÙÙ ÙØ±Ù Ø¯Ø±Ø¬Ø§Øª ÙÙØ§Ø¯Ù Ø§ÙÙØ±ØªØ¨Ø·Ø© Ø¨Ù ÙÙØ· Ø¶ÙÙ ØµÙÙÙÙ â
+    // Ø¨ÙØ§ ÙØ°Ø§ Ø§ÙÙÙØªØ± ÙØ¸ÙØ± ÙÙ Ø±ØµØ¯ ÙØ¹ÙÙÙ Ø§ÙÙÙØ§Ø¯ Ø§ÙØ£Ø®Ø±Ù ÙÙ ØµÙÙÙÙ
     let teacherSubjectNames: string[] | null = null;
     let teacherId: string | null = null;
     if (teacherScoped) {
@@ -41,7 +41,7 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const studentId = searchParams.get("studentId");
 
-    // الطالب يُحصر بدرجاته هو فقط ضمن مواد صفه المرتبطة به
+    // Ø§ÙØ·Ø§ÙØ¨ ÙÙØ­ØµØ± Ø¨Ø¯Ø±Ø¬Ø§ØªÙ ÙÙ ÙÙØ· Ø¶ÙÙ ÙÙØ§Ø¯ ØµÙÙ Ø§ÙÙØ±ØªØ¨Ø·Ø© Ø¨Ù
     const studentSelf =
       !supervisorScope && !teacherScoped && sessionUser.role === "student"
         ? await prisma.student.findUnique({
@@ -50,12 +50,12 @@ export async function GET(req: Request) {
           })
         : null;
     if (sessionUser.role === "student" && !studentSelf) {
-      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+      return NextResponse.json({ error: "ØºÙØ± ÙØµØ±Ø­" }, { status: 403 });
     }
     const selfSubjectNames =
       studentSelf?.class?.subjects.map((s) => s.name) ?? [];
 
-    // ولي الأمر يُحصر بدرجات أبنائه فقط — كما في /api/attendance
+    // ÙÙÙ Ø§ÙØ£ÙØ± ÙÙØ­ØµØ± Ø¨Ø¯Ø±Ø¬Ø§Øª Ø£Ø¨ÙØ§Ø¦Ù ÙÙØ· â ÙÙØ§ ÙÙ /api/attendance
     const parentWhere =
       sessionUser.role === "parent"
         ? { student: { parent: { userId: sessionUser.id } } }
@@ -72,25 +72,24 @@ export async function GET(req: Request) {
                     classId: { in: supervisorScope.unrestrictedClassIds },
                   },
                 },
-                {
-                  student: {
-                    classId: { in: supervisorScope.restrictedClassIds },
-                  },
-                  subject: { in: supervisorScope.restrictedSubjectNames },
-                },
+                // كل صف مقيد مع مواد معلماته فيه فقط — لا تختلط المواد بين الصفوف
+                ...supervisorScope.restrictedPairs.map((p) => ({
+                  student: { classId: p.classId },
+                  subject: { in: p.subjectNames },
+                })),
               ],
             }
           : teacherScoped
             ? {
                 student: { classId: { in: teacherScoped } },
                 subject: { in: teacherSubjectNames ?? [] },
-                // الدرجات التي رصدها هو + القديمة غير المنسوبة (بلا راصد) —
-                // ملفات معلم آخر لنفس الصف والمادة لا تظهر في سجله
+                // Ø§ÙØ¯Ø±Ø¬Ø§Øª Ø§ÙØªÙ Ø±ØµØ¯ÙØ§ ÙÙ + Ø§ÙÙØ¯ÙÙØ© ØºÙØ± Ø§ÙÙÙØ³ÙØ¨Ø© (Ø¨ÙØ§ Ø±Ø§ØµØ¯) â
+                // ÙÙÙØ§Øª ÙØ¹ÙÙ Ø¢Ø®Ø± ÙÙÙØ³ Ø§ÙØµÙ ÙØ§ÙÙØ§Ø¯Ø© ÙØ§ ØªØ¸ÙØ± ÙÙ Ø³Ø¬ÙÙ
                 OR: [{ teacherId }, { teacherId: null }],
               }
             : {}),
         ...(parentWhere ?? {}),
-        // لاحقًا على StudentId القادم من الطالب نفسه — يتجاوز أي قيمة في الاستعلام
+        // ÙØ§Ø­ÙÙØ§ Ø¹ÙÙ StudentId Ø§ÙÙØ§Ø¯Ù ÙÙ Ø§ÙØ·Ø§ÙØ¨ ÙÙØ³Ù â ÙØªØ¬Ø§ÙØ² Ø£Ù ÙÙÙØ© ÙÙ Ø§ÙØ§Ø³ØªØ¹ÙØ§Ù
         ...(studentSelf
           ? {
               studentId: studentSelf.id,
@@ -105,17 +104,17 @@ export async function GET(req: Request) {
     });
     return NextResponse.json(grades);
   } catch {
-    return NextResponse.json({ error: "فشل في تحميل الدرجات" }, { status: 500 });
+    return NextResponse.json({ error: "ÙØ´Ù ÙÙ ØªØ­ÙÙÙ Ø§ÙØ¯Ø±Ø¬Ø§Øª" }, { status: 500 });
   }
 }
 
 export async function POST(req: Request) {
   try {
     const sessionUser = await getSessionUser();
-    // الرصد المفرد يدويًا للمدير والمشرف فقط — أما المعلم فرصدُه اليدوي
-    // يتم من شبكة الإدخال عبر POST /api/grades/bulk ضمن صفوفه
+    // Ø§ÙØ±ØµØ¯ Ø§ÙÙÙØ±Ø¯ ÙØ¯ÙÙÙØ§ ÙÙÙØ¯ÙØ± ÙØ§ÙÙØ´Ø±Ù ÙÙØ· â Ø£ÙØ§ Ø§ÙÙØ¹ÙÙ ÙØ±ØµØ¯ÙÙ Ø§ÙÙØ¯ÙÙ
+    // ÙØªÙ ÙÙ Ø´Ø¨ÙØ© Ø§ÙØ¥Ø¯Ø®Ø§Ù Ø¹Ø¨Ø± POST /api/grades/bulk Ø¶ÙÙ ØµÙÙÙÙ
     if (!sessionUser || !["admin", "supervisor"].includes(sessionUser.role)) {
-      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+      return NextResponse.json({ error: "ØºÙØ± ÙØµØ±Ø­" }, { status: 403 });
     }
     const scoped = await getScopedClassIds(sessionUser);
 
@@ -123,15 +122,15 @@ export async function POST(req: Request) {
     const { studentId, subject, type, score, maxScore, note } = body;
 
     if (!studentId || !subject || !type || score === undefined || !maxScore) {
-      return NextResponse.json({ error: "بيانات ناقصة" }, { status: 400 });
-    }    // المشرف والمعلم يرصدان درجات طلاب صفوفهم فقط
+      return NextResponse.json({ error: "Ø¨ÙØ§ÙØ§Øª ÙØ§ÙØµØ©" }, { status: 400 });
+    }    // Ø§ÙÙØ´Ø±Ù ÙØ§ÙÙØ¹ÙÙ ÙØ±ØµØ¯Ø§Ù Ø¯Ø±Ø¬Ø§Øª Ø·ÙØ§Ø¨ ØµÙÙÙÙÙ ÙÙØ·
     if (scoped) {
       const student = await prisma.student.findUnique({
         where: { id: studentId },
         select: { classId: true },
       });
       if (!student?.classId || !scoped.includes(student.classId)) {
-        return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+        return NextResponse.json({ error: "ØºÙØ± ÙØµØ±Ø­" }, { status: 403 });
       }
     }
 
@@ -155,12 +154,12 @@ export async function POST(req: Request) {
 
     return NextResponse.json(grade, { status: 201 });
   } catch {
-    return NextResponse.json({ error: "فشل في رصد الدرجة" }, { status: 500 });
+    return NextResponse.json({ error: "ÙØ´Ù ÙÙ Ø±ØµØ¯ Ø§ÙØ¯Ø±Ø¬Ø©" }, { status: 500 });
   }
 }
 
-// نطاق تعديل/حذف الدرجة: المدير بلا تقييد، والمشرف بصفوف إشرافه وموادّه
-// المقيّدة، والمعلم بصفوفه
+// ÙØ·Ø§Ù ØªØ¹Ø¯ÙÙ/Ø­Ø°Ù Ø§ÙØ¯Ø±Ø¬Ø©: Ø§ÙÙØ¯ÙØ± Ø¨ÙØ§ ØªÙÙÙØ¯Ø ÙØ§ÙÙØ´Ø±Ù Ø¨ØµÙÙÙ Ø¥Ø´Ø±Ø§ÙÙ ÙÙÙØ§Ø¯ÙÙ
+// Ø§ÙÙÙÙÙØ¯Ø©Ø ÙØ§ÙÙØ¹ÙÙ Ø¨ØµÙÙÙÙ
 async function canManageGrade(
   sessionUser: { id: string; role: string },
   grade: { subject: string; student: { classId: string | null } }
@@ -168,11 +167,11 @@ async function canManageGrade(
   const supervisorScope = await getSupervisorScope(sessionUser);
   if (supervisorScope) {
     const classId = grade.student.classId;
-    return (
-      (!!classId && supervisorScope.unrestrictedClassIds.includes(classId)) ||
-      (!!classId &&
-        supervisorScope.restrictedClassIds.includes(classId) &&
-        supervisorScope.restrictedSubjectNames.includes(grade.subject))
+    if (!classId) return false;
+    if (supervisorScope.unrestrictedClassIds.includes(classId)) return true;
+    // المادة يجب أن تخص معلمة معينة لهذا الصف تحديدا — لا أي مادة مقيدة
+    return supervisorScope.restrictedPairs.some(
+      (p) => p.classId === classId && p.subjectNames.includes(grade.subject)
     );
   }
   if (sessionUser.role === "teacher") {
@@ -184,9 +183,9 @@ async function canManageGrade(
   return sessionUser.role === "admin";
 }
 
-// تعديل درجة محفوظة — المعلم صفوفه، والمشرف نطاقه، والمدير بلا تقييد
-// درجات التسليمات (submissionId مملوء) تُعدّل من صفحة التسليمات كي تبقى
-// متزامنة مع درجة التسليم نفسه
+// ØªØ¹Ø¯ÙÙ Ø¯Ø±Ø¬Ø© ÙØ­ÙÙØ¸Ø© â Ø§ÙÙØ¹ÙÙ ØµÙÙÙÙØ ÙØ§ÙÙØ´Ø±Ù ÙØ·Ø§ÙÙØ ÙØ§ÙÙØ¯ÙØ± Ø¨ÙØ§ ØªÙÙÙØ¯
+// Ø¯Ø±Ø¬Ø§Øª Ø§ÙØªØ³ÙÙÙØ§Øª (submissionId ÙÙÙÙØ¡) ØªÙØ¹Ø¯ÙÙ ÙÙ ØµÙØ­Ø© Ø§ÙØªØ³ÙÙÙØ§Øª ÙÙ ØªØ¨ÙÙ
+// ÙØªØ²Ø§ÙÙØ© ÙØ¹ Ø¯Ø±Ø¬Ø© Ø§ÙØªØ³ÙÙÙ ÙÙØ³Ù
 export async function PATCH(req: Request) {
   try {
     const sessionUser = await getSessionUser();
@@ -194,14 +193,14 @@ export async function PATCH(req: Request) {
       !sessionUser ||
       !["admin", "supervisor", "teacher"].includes(sessionUser.role)
     ) {
-      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+      return NextResponse.json({ error: "ØºÙØ± ÙØµØ±Ø­" }, { status: 403 });
     }
 
     const body = await req.json();
     const { id, score, maxScore, note } = body;
 
     if (!id || score === undefined || !maxScore) {
-      return NextResponse.json({ error: "بيانات ناقصة" }, { status: 400 });
+      return NextResponse.json({ error: "Ø¨ÙØ§ÙØ§Øª ÙØ§ÙØµØ©" }, { status: 400 });
     }
 
     const existing = await prisma.grade.findUnique({
@@ -209,25 +208,25 @@ export async function PATCH(req: Request) {
       include: { student: { select: { classId: true } } },
     });
     if (!existing) {
-      return NextResponse.json({ error: "الدرجة غير موجودة" }, { status: 404 });
+      return NextResponse.json({ error: "Ø§ÙØ¯Ø±Ø¬Ø© ØºÙØ± ÙÙØ¬ÙØ¯Ø©" }, { status: 404 });
     }
     if (existing.submissionId) {
       return NextResponse.json(
-        { error: "درجات التسليمات تُعدّل من صفحة التسليمات" },
+        { error: "Ø¯Ø±Ø¬Ø§Øª Ø§ÙØªØ³ÙÙÙØ§Øª ØªÙØ¹Ø¯ÙÙ ÙÙ ØµÙØ­Ø© Ø§ÙØªØ³ÙÙÙØ§Øª" },
         { status: 400 }
       );
     }
 
-    // المشرف يُحصر بصفوف إشرافه وموادّه المقيّدة، والمعلم بصفوفه
+    // Ø§ÙÙØ´Ø±Ù ÙÙØ­ØµØ± Ø¨ØµÙÙÙ Ø¥Ø´Ø±Ø§ÙÙ ÙÙÙØ§Ø¯ÙÙ Ø§ÙÙÙÙÙØ¯Ø©Ø ÙØ§ÙÙØ¹ÙÙ Ø¨ØµÙÙÙÙ
     if (!(await canManageGrade(sessionUser, existing))) {
-      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+      return NextResponse.json({ error: "ØºÙØ± ÙØµØ±Ø­" }, { status: 403 });
     }
 
     const s = Number(score);
     const m = Number(maxScore);
     if (!Number.isFinite(s) || !Number.isFinite(m) || m <= 0 || s < 0 || s > m) {
       return NextResponse.json(
-        { error: "الدرجة يجب أن تكون بين 0 والدرجة العظمى" },
+        { error: "Ø§ÙØ¯Ø±Ø¬Ø© ÙØ¬Ø¨ Ø£Ù ØªÙÙÙ Ø¨ÙÙ 0 ÙØ§ÙØ¯Ø±Ø¬Ø© Ø§ÙØ¹Ø¸ÙÙ" },
         { status: 400 }
       );
     }
@@ -244,13 +243,13 @@ export async function PATCH(req: Request) {
 
     return NextResponse.json(grade);
   } catch {
-    return NextResponse.json({ error: "فشل في تعديل الدرجة" }, { status: 500 });
+    return NextResponse.json({ error: "ÙØ´Ù ÙÙ ØªØ¹Ø¯ÙÙ Ø§ÙØ¯Ø±Ø¬Ø©" }, { status: 500 });
   }
 }
 
-// حذف درجة محفوظة نهائيًا — بنفس نطاق صلاحيات التعديل.
-// يقبل id مفردًا أو ids جماعيًا (مفصولة بفواصل) لحذف درجة كاملة
-// رُصدت لعدة طلاب دفعة واحدة
+// Ø­Ø°Ù Ø¯Ø±Ø¬Ø© ÙØ­ÙÙØ¸Ø© ÙÙØ§Ø¦ÙÙØ§ â Ø¨ÙÙØ³ ÙØ·Ø§Ù ØµÙØ§Ø­ÙØ§Øª Ø§ÙØªØ¹Ø¯ÙÙ.
+// ÙÙØ¨Ù id ÙÙØ±Ø¯ÙØ§ Ø£Ù ids Ø¬ÙØ§Ø¹ÙÙØ§ (ÙÙØµÙÙØ© Ø¨ÙÙØ§ØµÙ) ÙØ­Ø°Ù Ø¯Ø±Ø¬Ø© ÙØ§ÙÙØ©
+// Ø±ÙØµØ¯Øª ÙØ¹Ø¯Ø© Ø·ÙØ§Ø¨ Ø¯ÙØ¹Ø© ÙØ§Ø­Ø¯Ø©
 export async function DELETE(req: Request) {
   try {
     const sessionUser = await getSessionUser();
@@ -258,7 +257,7 @@ export async function DELETE(req: Request) {
       !sessionUser ||
       !["admin", "supervisor", "teacher"].includes(sessionUser.role)
     ) {
-      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+      return NextResponse.json({ error: "ØºÙØ± ÙØµØ±Ø­" }, { status: 403 });
     }
 
     const { searchParams } = new URL(req.url);
@@ -273,7 +272,7 @@ export async function DELETE(req: Request) {
         ? [singleId]
         : [];
     if (ids.length === 0) {
-      return NextResponse.json({ error: "بيانات ناقصة" }, { status: 400 });
+      return NextResponse.json({ error: "Ø¨ÙØ§ÙØ§Øª ÙØ§ÙØµØ©" }, { status: 400 });
     }
 
     const existing = await prisma.grade.findMany({
@@ -281,12 +280,12 @@ export async function DELETE(req: Request) {
       include: { student: { select: { classId: true } } },
     });
     if (existing.length === 0) {
-      return NextResponse.json({ error: "الدرجة غير موجودة" }, { status: 404 });
+      return NextResponse.json({ error: "Ø§ÙØ¯Ø±Ø¬Ø© ØºÙØ± ÙÙØ¬ÙØ¯Ø©" }, { status: 404 });
     }
-    // درجات التسليمات تُرفض مفردة (تُدار من صفحة التسليمات) وتُتخطى جماعيًا
+    // Ø¯Ø±Ø¬Ø§Øª Ø§ÙØªØ³ÙÙÙØ§Øª ØªÙØ±ÙØ¶ ÙÙØ±Ø¯Ø© (ØªÙØ¯Ø§Ø± ÙÙ ØµÙØ­Ø© Ø§ÙØªØ³ÙÙÙØ§Øª) ÙØªÙØªØ®Ø·Ù Ø¬ÙØ§Ø¹ÙÙØ§
     if (ids.length === 1 && existing[0].submissionId) {
       return NextResponse.json(
-        { error: "درجات التسليمات تُعدّل من صفحة التسليمات" },
+        { error: "Ø¯Ø±Ø¬Ø§Øª Ø§ÙØªØ³ÙÙÙØ§Øª ØªÙØ¹Ø¯ÙÙ ÙÙ ØµÙØ­Ø© Ø§ÙØªØ³ÙÙÙØ§Øª" },
         { status: 400 }
       );
     }
@@ -295,7 +294,7 @@ export async function DELETE(req: Request) {
 
     for (const grade of deletable) {
       if (!(await canManageGrade(sessionUser, grade))) {
-        return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+        return NextResponse.json({ error: "ØºÙØ± ÙØµØ±Ø­" }, { status: 403 });
       }
     }
 
@@ -304,6 +303,6 @@ export async function DELETE(req: Request) {
     });
     return NextResponse.json({ ok: true });
   } catch {
-    return NextResponse.json({ error: "فشل في حذف الدرجة" }, { status: 500 });
+    return NextResponse.json({ error: "ÙØ´Ù ÙÙ Ø­Ø°Ù Ø§ÙØ¯Ø±Ø¬Ø©" }, { status: 500 });
   }
 }

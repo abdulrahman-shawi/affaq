@@ -48,6 +48,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
     }
 
+    // إنشاء حساب ولي أمر بكلمة مرور عمل إداري عام — الأدمن وحده
+    if (sessionUser?.role !== "admin") {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+    }
+
     const body = await req.json();
     const { name, email, password, phone, phones } = body;
 

@@ -3,6 +3,7 @@ import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { userPublicSelect } from "@/app/lib/userSelect";
 import { notifyGradeStudentsAndParents } from "@/app/lib/notify";
+import { getSupervisorScope } from "@/app/lib/supervisorScope";
 
 export const dynamic = "force-dynamic";
 
@@ -28,8 +29,23 @@ export async function GET(
       return NextResponse.json({ error: "الاختبار غير موجود" }, { status: 404 });
     }
 
+    // ولي الأمر لا تخصه الاختبارات إطلاقًا — كما في قائمة /api/quizzes
+    if (sessionUser.role === "parent") {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+    }
+
     // الطالب لا يصل إلى المسودات
     if (sessionUser.role === "student" && !quiz.published) {
+      return NextResponse.json({ error: "الاختبار غير موجود" }, { status: 404 });
+    }
+
+    // المشرف يُحصر باختبارات معلمات صفوفه ومراحلها — بنفس منطق القائمة
+    const scope = await getSupervisorScope(sessionUser);
+    if (
+      scope &&
+      (!scope.visibleTeacherIds.includes(quiz.teacherId) ||
+        !scope.classOrders.includes(quiz.grade))
+    ) {
       return NextResponse.json({ error: "الاختبار غير موجود" }, { status: 404 });
     }
 

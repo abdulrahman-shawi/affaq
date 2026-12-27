@@ -6,7 +6,8 @@ export const dynamic = "force-dynamic";
 
 // حالة الطالب المسجل دخوله — يستخدمها الحارس لمنع الطلاب غير النشطين
 export async function GET() {
-  const sessionUser = await getSessionUser();
+  // الحالة تُقرأ دون فحص إيقاف — هذا المسار هو الذي يخبر الحارس بحالة الطالب
+  const sessionUser = await getSessionUser({ skipStudentStatusCheck: true });
   if (!sessionUser || sessionUser.role !== "student") {
     return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
   }

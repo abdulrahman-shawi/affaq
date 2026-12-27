@@ -82,9 +82,27 @@ export const authOptions: NextAuthOptions = {
   },
 };
 
-export async function getSessionUser() {
+/**
+ * المستخدم المسجل دخوله — أو null.
+ * افتراضيًا يُمنع الطالب الموقوف/منتهي اشتراكه من كل API حتى لو كانت
+ * جلسة JWT ما زالت صالحة (الفحص عند الدخول وحده لا يكفي) — يستثنى من ذلك
+ * /api/students/me نفسه ليعيد الحالة للحارس الذي يُخرج الطالب ويوقّعه.
+ */
+export async function getSessionUser(
+  opts: { skipStudentStatusCheck?: boolean } = {}
+) {
   const session = await getServerSession(authOptions);
-  return session?.user ?? null;
+  const user = session?.user ?? null;
+  if (!user) return null;
+  if (!opts.skipStudentStatusCheck && user.role === "student") {
+    const student = await prisma.student.findUnique({
+      where: { userId: user.id },
+      select: { status: true },
+    });
+    // سجل الطالب مفقود أو حالته ليست active — الجلسة لا تمنح صلاحية API
+    if (student && student.status !== "active") return null;
+  }
+  return user;
 }
 
 export { roleDashboardPath } from "./roles";

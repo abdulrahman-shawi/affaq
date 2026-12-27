@@ -1,4 +1,5 @@
 import { prisma } from "@/app/lib/prisma";
+import { getSupervisorScope } from "@/app/lib/supervisorScope";
 
 export { chatChannelName } from "@/app/lib/chatChannel";
 
@@ -57,17 +58,29 @@ export async function getChatRoomsForUser(
   if (selectedClassIds.length === 0) return [];
 
   let targetTeacherId: string | null = teacherId ?? null;
-  if (role === "teacher" && !targetTeacherId) {
+
+  // المعلم حصرًا في غرفته: أي teacherId آخر (حتى لنفس الصف) مرفوع
+  if (role === "teacher") {
     const me = await prisma.teacher.findUnique({
       where: { userId },
       select: { id: true },
     });
+    if (targetTeacherId && targetTeacherId !== me?.id) return [];
     targetTeacherId = me?.id ?? null;
+  }
+
+  // المشرف المقيَّد بمعلمات محددات: في صفوفه المقيَّدة يدخل غرف معلماته فقط،
+  // وفي صفوفه غير المقيَّدة يدخل كل غرف الصف — كما في الدرجات والحضور
+  let allowedTeacherIds: string[] | null = null;
+  if (role === "supervisor") {
+    const scope = await getSupervisorScope({ id: userId, role });
+    if (scope) allowedTeacherIds = scope.visibleTeacherIds;
   }
 
   const teachers = await prisma.teacher.findMany({
     where: {
       ...(targetTeacherId ? { id: targetTeacherId } : {}),
+      ...(allowedTeacherIds ? { id: { in: allowedTeacherIds } } : {}),
       classes: { some: { id: { in: selectedClassIds } } },
     },
     select: {

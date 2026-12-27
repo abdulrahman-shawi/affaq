@@ -88,12 +88,17 @@ export async function POST(req: Request) {
 
     const studentIds = new Set(classLevel.students.map((s) => s.id));
     const subjectNames = new Set(classLevel.subjects.map((s) => s.name));
-    // المشرف المقيَّد بمواد محددة في صف من صفوفه المقيَّدة يرصدها فقط
+    // المشرف المقيَّد بمعلمات محددات يرصد في صف مقيّد مواد أولئك المعلمات
+    // في ذلك الصف فقط — صف غير مقيّد يعني كل مواد الصف
     const subjectScope =
       supervisorScope &&
       supervisorScope.restrictedClassIds.includes(classId) &&
       !supervisorScope.unrestrictedClassIds.includes(classId)
-        ? new Set(supervisorScope.restrictedSubjectNames)
+        ? new Set(
+            supervisorScope.restrictedPairs
+              .filter((p) => p.classId === classId)
+              .flatMap((p) => p.subjectNames)
+          )
         : null;
 
     for (const e of entries) {

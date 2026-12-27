@@ -4,6 +4,20 @@ const withPWA = withPWAInit({
   dest: "public",
   disable: process.env.NODE_ENV === "development",
   register: true,
+  // نُبقي الكاش الافتراضي للأصول الثابتة، ونتجاوز قاعدة "apis" وحدها
+  extendDefaultRuntimeCaching: true,
+  runtimeCaching: [
+    // استجابات API خاصة بالمستخدم — لا تُخزّن في الكاش إطلاقًا:
+    // على جهاز مشترك قد تظهر بيانات مستخدم سابق عند بطء الشبكة أو انقطاعها
+    {
+      urlPattern: /^\/api\/.*$/i,
+      handler: "NetworkOnly",
+      method: "GET",
+      options: {
+        cacheName: "apis",
+      },
+    },
+  ],
 });
 
 /** @type {import('next').NextConfig} */

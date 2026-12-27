@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import PhoneInput from "@/components/ui/phone-input";
 import { useToast } from "@/components/ui/toaster";
+import { useAuth } from "@/hooks/useAuth";
 import type { TeacherDTO } from "@/types";
 
 const initialForm = { name: "", email: "", phone: "", password: "", shift: "" };
@@ -29,6 +30,9 @@ export default function TeacherForm({
 }) {
   const isEdit = Boolean(teacher);
   const { toast } = useToast();
+  // تغيير كلمة المرور للأدمن فقط — واجهة المشرف لا تعرض الحقل أصلًا
+  const { role } = useAuth();
+  const canSetPassword = role === "admin";
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -128,16 +132,20 @@ export default function TeacherForm({
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="teacher-password">كلمة المرور</Label>
-              <Input
-                id="teacher-password"
-                type="password"
-                dir="ltr"
-                placeholder={
-                  isEdit ? "اتركه فارغًا للإبقاء على الحالية" : "123456 افتراضيًا"
-                }
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-              />
+              {canSetPassword ? (
+                <Input
+                  id="teacher-password"
+                  type="password"
+                  dir="ltr"
+                  placeholder={
+                    isEdit ? "اتركه فارغًا للإبقاء على الحالية" : "123456 افتراضيًا"
+                  }
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                />
+              ) : (
+                <Input id="teacher-password" disabled value="••••••" dir="ltr" />
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="teacher-shift">الدوام</Label>

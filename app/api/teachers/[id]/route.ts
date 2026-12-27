@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { isAdminAreaRole } from "@/app/lib/roles";
+import { getSupervisorScope } from "@/app/lib/supervisorScope";
 import { userPublicSelect } from "@/app/lib/userSelect";
 import { isPhoneTaken } from "@/app/lib/phone";
 
@@ -25,7 +26,20 @@ export async function PATCH(
       return NextResponse.json({ error: "المعلم غير موجود" }, { status: 404 });
     }
 
+    // المشرف يعدّل معلمي نطاقه فقط — خارجها ممنوع (بما فيه تغيير كلمات المرور)
+    const scope = await getSupervisorScope(sessionUser);
+    if (scope && !scope.visibleTeacherIds.includes(teacher.id)) {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+    }
+
+    // تغيير كلمة المرور حق الأدمن وحده — المشرف يدير التعيينات والبيانات
     const body = await req.json();
+    if (scope && body.password !== undefined) {
+      return NextResponse.json(
+        { error: "تغيير كلمة المرور للأدمن فقط" },
+        { status: 403 }
+      );
+    }
     const { name, email, phone, password, shift, subjectIds, classIds } = body;
 
     const hasProfileUpdate =
@@ -108,6 +122,11 @@ export async function DELETE(
     });
     if (!teacher) {
       return NextResponse.json({ error: "المعلم غير موجود" }, { status: 404 });
+    }
+
+    // حذف المعلم وحسابه وحصصه وسجلات حضورها عمل مدمر لا رجعة فيه — الأدمن وحده
+    if (sessionUser?.role !== "admin") {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
     }
 
     await prisma.$transaction([

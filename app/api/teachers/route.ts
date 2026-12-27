@@ -46,6 +46,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
     }
 
+    // إنشاء حساب معلم بكلمة مرور عملية إدارية عامة — الأدمن وحده
+    if (sessionUser?.role !== "admin") {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+    }
+
     const body = await req.json();
     const { name, email, password, phone, shift, subjectIds, classIds } = body;
 

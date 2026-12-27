@@ -10,12 +10,16 @@ import TeacherForm from "@/components/forms/TeacherForm";
 import TeacherAssignDialog from "@/components/forms/TeacherAssignDialog";
 import ConfirmDialog from "@/components/shared/ConfirmDialog";
 import StatCard from "@/components/shared/StatCard";
+import { useAuth } from "@/hooks/useAuth";
 import type { TeacherDTO } from "@/types";
 
 export default function AdminTeachersPage() {
   const [teachers, setTeachers] = useState<TeacherDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  // إنشاء الحسابات وحذفها للأدمن فقط — المشرف يدير ما هو ضمن نطاقه
+  const { role } = useAuth();
+  const isAdmin = role === "admin";
 
   const refetch = useCallback(async () => {
     setLoading(true);
@@ -88,17 +92,19 @@ export default function AdminTeachersPage() {
         />
       </div>
 
-      <div className="flex justify-end">
-        <TeacherForm
-          onSuccess={refetch}
-          trigger={
-            <Button>
-              <Plus className="h-4 w-4" />
-              إضافة معلم
-            </Button>
-          }
-        />
-      </div>
+      {isAdmin && (
+        <div className="flex justify-end">
+          <TeacherForm
+            onSuccess={refetch}
+            trigger={
+              <Button>
+                <Plus className="h-4 w-4" />
+                إضافة معلم
+              </Button>
+            }
+          />
+        </div>
+      )}
 
       <DataTable
         columns={teacherColumns()}
@@ -126,17 +132,19 @@ export default function AdminTeachersPage() {
                 </Button>
               }
             />
-            <ConfirmDialog
-              title="حذف المعلم"
-              description={`هل أنت متأكد من حذف "${t.user?.name ?? ""}"؟ سيتم حذف جميع بياناته (حصص، رسائل) ولا يمكن التراجع.`}
-              confirmLabel="حذف"
-              onConfirm={() => handleDelete(t)}
-              trigger={
-                <Button size="icon" variant="destructive" title="حذف">
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              }
-            />
+            {isAdmin && (
+              <ConfirmDialog
+                title="حذف المعلم"
+                description={`هل أنت متأكد من حذف "${t.user?.name ?? ""}"؟ سيتم حذف جميع بياناته (حصص، رسائل) ولا يمكن التراجع.`}
+                confirmLabel="حذف"
+                onConfirm={() => handleDelete(t)}
+                trigger={
+                  <Button size="icon" variant="destructive" title="حذف">
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                }
+              />
+            )}
           </>
         )}
       />

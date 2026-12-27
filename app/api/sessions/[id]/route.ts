@@ -22,6 +22,17 @@ export async function PATCH(
       return NextResponse.json({ error: "الحصة غير موجودة" }, { status: 404 });
     }
 
+    // المعلم يعدّل حصصه هو فقط — حصص زملائه محظورة عليه
+    if (sessionUser.role === "teacher") {
+      const me = await prisma.teacher.findUnique({
+        where: { userId: sessionUser.id },
+        select: { id: true },
+      });
+      if (existing.teacherId !== me?.id) {
+        return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+      }
+    }
+
     const body = await req.json();
     const { grade, subject, date, zoomLink, recordingUrl } = body;
 
@@ -69,6 +80,17 @@ export async function DELETE(
     });
     if (!existing) {
       return NextResponse.json({ error: "الحصة غير موجودة" }, { status: 404 });
+    }
+
+    // المعلم يحذف حصصه هو فقط — حذف حصة زميل يمحو حضورها ولا يمكن التراجع
+    if (sessionUser.role === "teacher") {
+      const me = await prisma.teacher.findUnique({
+        where: { userId: sessionUser.id },
+        select: { id: true },
+      });
+      if (existing.teacherId !== me?.id) {
+        return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+      }
     }
 
     await prisma.$transaction([
