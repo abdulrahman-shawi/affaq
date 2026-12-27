@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { formatDate } from "@/app/lib/utils";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { newWorkbook, addSheet, styleHeaderRow, xlsxResponse } from "@/app/lib/excel";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,7 @@ export async function GET(req: Request) {
     const student = await prisma.student.findUnique({
       where: { id: studentId },
       include: {
-        user: true,
+        user: { select: userPublicSelect },
         class: true,
         payments: { orderBy: { date: "asc" } },
       },

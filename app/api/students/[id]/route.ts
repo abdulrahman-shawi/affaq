@@ -5,6 +5,7 @@ import { getSessionUser } from "@/app/lib/auth";
 import { isAdminAreaRole } from "@/app/lib/roles";
 import { getSupervisorClassIds } from "@/app/lib/supervisorScope";
 import { isPhoneTaken } from "@/app/lib/phone";
+import { userAdminSelect, userPublicSelect } from "@/app/lib/userSelect";
 
 export const dynamic = "force-dynamic";
 
@@ -62,12 +63,20 @@ export async function PATCH(
       return NextResponse.json({ error: "حالة غير صالحة" }, { status: 400 });
     }
 
+    // كلمة السر النصية للأدمن فقط — المشرف يدير بيانات الطلاب دون رؤيتها
+    const userSelect =
+      sessionUser?.role === "admin" ? userAdminSelect : userPublicSelect;
+
     // تعديل سريع للحالة فقط (من الجدول) — دون المساس بباقي البيانات
     if (!name) {
       const updated = await prisma.student.update({
         where: { id: params.id },
         data: { status },
-        include: { user: true, parent: { include: { user: true } }, class: true },
+        include: {
+          user: { select: userSelect },
+          parent: { include: { user: { select: userSelect } } },
+          class: true,
+        },
       });
       return NextResponse.json(updated);
     }
@@ -145,7 +154,11 @@ export async function PATCH(
           },
         },
       },
-      include: { user: true, parent: { include: { user: true } }, class: true },
+      include: {
+        user: { select: userSelect },
+        parent: { include: { user: { select: userSelect } } },
+        class: true,
+      },
       }),
       ...(wantsPayment
         ? [

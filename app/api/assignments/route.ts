@@ -45,6 +45,11 @@ export async function GET() {
       where = { grade: { in: classOrders }, subject: { in: subjectNames } };
     }
 
+    // ولي الأمر لا تخصه الواجبات في أي صفحة — لا نكشف تسليمات باقي الطلاب له
+    if (sessionUser.role === "parent") {
+      return NextResponse.json([]);
+    }
+
     const assignments = await prisma.assignment.findMany({
       where,
       include: { submissions: submissionsInclude },

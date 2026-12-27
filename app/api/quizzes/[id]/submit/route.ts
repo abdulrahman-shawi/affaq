@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { notifyUser } from "@/app/lib/notify";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export async function POST(
 
     const student = await prisma.student.findUnique({
       where: { id: studentId },
-      include: { user: true },
+      include: { user: { select: userPublicSelect } },
     });
     if (!student) {
       return NextResponse.json({ error: "الطالب غير موجود" }, { status: 404 });

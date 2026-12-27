@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { getSessionUser } from "@/app/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export async function GET() {
 
     const posts = await prisma.showcasePost.findMany({
       include: {
-        student: { include: { user: true, class: true } },
+        student: { include: { user: { select: userPublicSelect }, class: true } },
         createdBy: true,
       },
       orderBy: { createdAt: "desc" },

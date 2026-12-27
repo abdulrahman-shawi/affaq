@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { notifyGradeStudentsAndParents } from "@/app/lib/notify";
 
 export const dynamic = "force-dynamic";
@@ -18,9 +19,9 @@ export async function GET(
     const quiz = await prisma.quiz.findUnique({
       where: { id: params.id },
       include: {
-        teacher: { include: { user: true } },
+        teacher: { include: { user: { select: userPublicSelect } } },
         questions: true,
-        attempts: { include: { student: { include: { user: true } } } },
+        attempts: { include: { student: { include: { user: { select: userPublicSelect } } } } },
       },
     });
     if (!quiz) {

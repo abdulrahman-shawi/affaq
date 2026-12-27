@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { getSupervisorScope } from "@/app/lib/supervisorScope";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +39,7 @@ export async function GET() {
           : Object.keys(studentGradeWhere).length > 0
             ? studentGradeWhere
             : undefined,
-      include: { teacher: { include: { user: true } } },
+      include: { teacher: { include: { user: { select: userPublicSelect } } } },
       orderBy: { date: "desc" },
     });
     return NextResponse.json(sessions);
@@ -110,7 +111,7 @@ export async function POST(req: Request) {
         subject,
         date: { gte: dayStart, lt: dayEnd },
       },
-      include: { teacher: { include: { user: true } } },
+      include: { teacher: { include: { user: { select: userPublicSelect } } } },
     });
     if (existing) {
       return NextResponse.json(existing);
@@ -125,7 +126,7 @@ export async function POST(req: Request) {
         zoomLink: zoomLink || null,
         recordingUrl: recordingUrl || null,
       },
-      include: { teacher: { include: { user: true } } },
+      include: { teacher: { include: { user: { select: userPublicSelect } } } },
     });
 
     // القيمة الافتراضية للحضور: غائب لجميع طلاب الصف —

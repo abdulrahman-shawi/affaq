@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { isAdminAreaRole } from "@/app/lib/roles";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { getSupervisorClassIds, getSupervisorScope } from "@/app/lib/supervisorScope";
 
 export const dynamic = "force-dynamic";
@@ -56,8 +57,28 @@ export async function GET(req: Request) {
     }
     const scope = await getSupervisorScope(sessionUser);
 
+    // ولي الأمر مقيّد بصفوف أبنائه فقط — classId لأبناء غيره = بلا نتائج
+    let parentClassIds: string[] | null = null;
+    if (sessionUser.role === "parent") {
+      const children = await prisma.student.findMany({
+        where: { parent: { userId: sessionUser.id } },
+        select: { classId: true },
+      });
+      parentClassIds = children
+        .map((c) => c.classId)
+        .filter((id): id is string => !!id);
+    }
+
     const slots = await prisma.timetableSlot.findMany({
-      where: {
+      where: parentClassIds
+        ? {
+            AND: [
+              ...(teacherId ? [{ teacherId }] : []),
+              ...(classId ? [{ classId }] : []),
+              { classId: { in: parentClassIds } },
+            ],
+          }
+        : {
         ...(teacherId ? { teacherId } : {}),
         // المشرف مقيّد بصفوفه: classId المطلوب خارج نطاقه = بلا نتائج
         ...(scope
@@ -87,7 +108,7 @@ export async function GET(req: Request) {
             ? { classId }
             : {}),
       },
-      include: { teacher: { include: { user: true } }, class: true },
+      include: { teacher: { include: { user: { select: userPublicSelect } } }, class: true },
       orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
     });
     return NextResponse.json(slots);
@@ -142,7 +163,7 @@ export async function POST(req: Request) {
         endTime,
         zoomLink,
       },
-      include: { teacher: { include: { user: true } }, class: true },
+      include: { teacher: { include: { user: { select: userPublicSelect } } }, class: true },
     });
     return NextResponse.json(slot, { status: 201 });
   } catch (e) {

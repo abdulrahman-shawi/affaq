@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { formatDate } from "@/app/lib/utils";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { newWorkbook, addSheet, styleHeaderRow, xlsxResponse } from "@/app/lib/excel";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +43,7 @@ export async function GET(req: Request) {
       where: {
         date: { gte: new Date(`${from}T00:00:00`), lt: toExclusive },
       },
-      include: { student: { include: { user: true, class: true } } },
+      include: { student: { include: { user: { select: userPublicSelect }, class: true } } },
       orderBy: { date: "asc" },
     });
 

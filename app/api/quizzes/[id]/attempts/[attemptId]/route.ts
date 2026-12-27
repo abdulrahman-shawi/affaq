@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { getSessionUser } from "@/app/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -73,7 +74,7 @@ export async function PATCH(
       prisma.quizAttempt.update({
         where: { id: attempt.id },
         data: { essayScores: normalizedScores, score, graded: true },
-        include: { student: { include: { user: true } } },
+        include: { student: { include: { user: { select: userPublicSelect } } } },
       }),
       // درجة Grade تُنشأ عند أول تصحيح فقط؛ إعادة التصحيح تحدّث المحاولة دون تكرار السجل
       ...(wasUngraded

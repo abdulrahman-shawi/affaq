@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { isAdminAreaRole } from "@/app/lib/roles";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { isPhoneTaken } from "@/app/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -83,7 +84,7 @@ export async function PATCH(
             }
           : {}),
       },
-      include: { user: true, subjects: true, classes: true },
+      include: { user: { select: userPublicSelect }, subjects: true, classes: true },
     });
 
     return NextResponse.json(updated);

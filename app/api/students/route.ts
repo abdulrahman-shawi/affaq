@@ -7,6 +7,7 @@ import { isAdminAreaRole } from "@/app/lib/roles";
 import { getSupervisorClassIds } from "@/app/lib/supervisorScope";
 import { getTeacherClassIds } from "@/app/lib/teacherScope";
 import { isPhoneTaken } from "@/app/lib/phone";
+import { userAdminSelect, userPublicSelect } from "@/app/lib/userSelect";
 
 export const dynamic = "force-dynamic";
 
@@ -32,18 +33,19 @@ export async function GET() {
       where = { parent: { userId: sessionUser.id } };
     }
 
+    // كلمة السر النصية تُعرض للإدارة فقط — نستبعدها من الاستعلام نفسه لباقي الأدوار
+    const userSelect =
+      sessionUser.role === "admin" ? userAdminSelect : userPublicSelect;
+
     const students = await prisma.student.findMany({
       where,
-      include: { user: true, parent: { include: { user: true } }, class: true },
+      include: {
+        user: { select: userSelect },
+        parent: { include: { user: { select: userSelect } } },
+        class: true,
+      },
       orderBy: { user: { name: "asc" } },
     });
-    // كلمة السر النصية تظهر للإدارة فقط — نخفيها عن باقي الأدوار
-    if (sessionUser.role !== "admin") {
-      for (const s of students) {
-        if (s.user) s.user.plainPassword = null;
-        if (s.parent?.user) s.parent.user.plainPassword = null;
-      }
-    }
     return NextResponse.json(students);
   } catch {
     return NextResponse.json({ error: "فشل في تحميل الطلاب" }, { status: 500 });
@@ -241,8 +243,18 @@ export async function POST(req: Request) {
       payments: payment ? { create: payment } : undefined,
     };
     const studentInclude = {
-      user: true,
-      parent: { include: { user: true } },
+      user: {
+        select:
+          sessionUser?.role === "admin" ? userAdminSelect : userPublicSelect,
+      },
+      parent: {
+        include: {
+          user: {
+            select:
+              sessionUser?.role === "admin" ? userAdminSelect : userPublicSelect,
+          },
+        },
+      },
       class: true,
     } as const;
 

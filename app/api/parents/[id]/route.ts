@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { isAdminAreaRole } from "@/app/lib/roles";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { isPhoneTaken } from "@/app/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ export async function PATCH(
 
     const parent = await prisma.parent.findUnique({
       where: { id: params.id },
-      include: { user: true },
+      include: { user: { select: userPublicSelect } },
     });
     if (!parent) {
       return NextResponse.json({ error: "ولي الأمر غير موجود" }, { status: 404 });
@@ -69,7 +70,7 @@ export async function PATCH(
           },
         },
       },
-      include: { user: true },
+      include: { user: { select: userPublicSelect } },
     });
 
     return NextResponse.json(updated);

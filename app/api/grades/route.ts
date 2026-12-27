@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { getSupervisorClassIds, getSupervisorScope } from "@/app/lib/supervisorScope";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { getTeacherClassIds } from "@/app/lib/teacherScope";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +55,12 @@ export async function GET(req: Request) {
     const selfSubjectNames =
       studentSelf?.class?.subjects.map((s) => s.name) ?? [];
 
+    // ولي الأمر يُحصر بدرجات أبنائه فقط — كما في /api/attendance
+    const parentWhere =
+      sessionUser.role === "parent"
+        ? { student: { parent: { userId: sessionUser.id } } }
+        : null;
+
     const grades = await prisma.grade.findMany({
       where: {
         ...(studentId ? { studentId } : {}),
@@ -82,6 +89,7 @@ export async function GET(req: Request) {
                 OR: [{ teacherId }, { teacherId: null }],
               }
             : {}),
+        ...(parentWhere ?? {}),
         // لاحقًا على StudentId القادم من الطالب نفسه — يتجاوز أي قيمة في الاستعلام
         ...(studentSelf
           ? {
@@ -92,7 +100,7 @@ export async function GET(req: Request) {
             }
           : {}),
       },
-      include: { student: { include: { user: true, class: true } } },
+      include: { student: { include: { user: { select: userPublicSelect }, class: true } } },
       orderBy: { date: "desc" },
     });
     return NextResponse.json(grades);
@@ -142,7 +150,7 @@ export async function POST(req: Request) {
         note: note || null,
         name: gradeName,
       },
-      include: { student: { include: { user: true } } },
+      include: { student: { include: { user: { select: userPublicSelect } } } },
     });
 
     return NextResponse.json(grade, { status: 201 });
@@ -231,7 +239,7 @@ export async function PATCH(req: Request) {
         maxScore: m,
         note: typeof note === "string" && note.trim() ? note.trim() : null,
       },
-      include: { student: { include: { user: true } } },
+      include: { student: { include: { user: { select: userPublicSelect } } } },
     });
 
     return NextResponse.json(grade);

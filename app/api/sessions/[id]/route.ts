@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { getSessionUser } from "@/app/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +45,7 @@ export async function PATCH(
         zoomLink: zoomLink || null,
         recordingUrl: recordingUrl || null,
       },
-      include: { teacher: { include: { user: true } } },
+      include: { teacher: { include: { user: { select: userPublicSelect } } } },
     });
 
     return NextResponse.json(updated);

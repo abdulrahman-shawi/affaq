@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
+import type { Prisma } from "@/generated/prisma/client";
 import { getSupervisorScope } from "@/app/lib/supervisorScope";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { notifyUser } from "@/app/lib/notify";
 
 export const dynamic = "force-dynamic";
@@ -14,23 +16,7 @@ export async function GET() {
     }
 
     // المعلم يرى تسليمات صفوفه ومواده المرتبطة به فقط — بنفس منطق /api/assignments
-    type SubmissionsWhere =
-      | {
-          assignment: {
-            grade: { in: number[] };
-            subject: { in: string[] };
-          };
-        }
-      | {
-          OR: (
-            | { student: { classId: { in: string[] } } }
-            | {
-                student: { classId: { in: string[] } };
-                assignment: { subject: { in: string[] } };
-              }
-          )[];
-        };
-    let where: SubmissionsWhere | undefined;
+    let where: Prisma.SubmissionWhereInput | undefined;
     if (sessionUser.role === "teacher") {
       const teacher = await prisma.teacher.findUnique({
         where: { userId: sessionUser.id },
@@ -67,10 +53,17 @@ export async function GET() {
       };
     }
 
+    // الطالب يُحصر بتسليماته، وولي الأمر بتسليمات أبنائه — كما في الدرجات والحضور
+    if (sessionUser.role === "student") {
+      where = { student: { userId: sessionUser.id } };
+    } else if (sessionUser.role === "parent") {
+      where = { student: { parent: { userId: sessionUser.id } } };
+    }
+
     const submissions = await prisma.submission.findMany({
       where,
       include: {
-        student: { include: { user: true } },
+        student: { include: { user: { select: userPublicSelect } } },
         assignment: true,
       },
       orderBy: { submittedAt: "desc" },
@@ -103,7 +96,7 @@ export async function POST(req: Request) {
         text: text || null,
       },
       include: {
-        student: { include: { user: true } },
+        student: { include: { user: { select: userPublicSelect } } },
         assignment: { include: { teacher: true } },
       },
     });
@@ -171,7 +164,7 @@ export async function PATCH(req: Request) {
       prisma.submission.update({
         where: { id },
         data: { grade: score, feedback: feedback || null },
-        include: { student: { include: { user: true } }, assignment: true },
+        include: { student: { include: { user: { select: userPublicSelect } } }, assignment: true },
       }),
       // تقييم الواجب يظهر في صفحة الدرجات — upsert يحدّث السجل عند إعادة التقييم بدل تكراره
       // الدرجة تُنسب لمعلم الواجب صاحب التسليم فتظهر في سجله وحده

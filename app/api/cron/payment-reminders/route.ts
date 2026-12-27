@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { formatDate } from "@/app/lib/utils";
+import { userPublicSelect } from "@/app/lib/userSelect";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
         subEndDate: { gte: now, lte: windowEnd },
         parentId: { not: null },
       },
-      include: { user: true, parent: true },
+      include: { user: { select: userPublicSelect }, parent: true },
     });
 
     let reminded = 0;

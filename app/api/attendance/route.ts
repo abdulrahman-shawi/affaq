@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { getSupervisorClassIds, getSupervisorScope } from "@/app/lib/supervisorScope";
 
 export const dynamic = "force-dynamic";
@@ -60,8 +61,8 @@ export async function GET(req: Request) {
               : {}),
         },
         include: {
-          student: { include: { user: true } },
-          session: { include: { teacher: { include: { user: true } } } },
+          student: { include: { user: { select: userPublicSelect } } },
+          session: { include: { teacher: { include: { user: { select: userPublicSelect } } } } },
         },
         orderBy: { session: { date: "desc" } },
       }),
@@ -79,7 +80,7 @@ export async function GET(req: Request) {
               ? { teacherId: teacher.id }
               : {}),
         },
-        include: { student: { include: { user: true } } },
+        include: { student: { include: { user: { select: userPublicSelect } } } },
         orderBy: { date: "desc" },
       }),
     ]);
@@ -175,7 +176,7 @@ export async function POST(req: Request) {
 
     const attendance = await prisma.attendance.create({
       data: { sessionId, studentId, status, note: note || null },
-      include: { student: { include: { user: true } }, session: true },
+      include: { student: { include: { user: { select: userPublicSelect } } }, session: true },
     });
 
     return NextResponse.json(attendance, { status: 201 });

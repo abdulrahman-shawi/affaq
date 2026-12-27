@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { formatDate } from "@/app/lib/utils";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { newWorkbook, addSheet, styleHeaderRow, xlsxResponse } from "@/app/lib/excel";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export async function GET(req: Request) {
     const quiz = await prisma.quiz.findUnique({
       where: { id: quizId },
       include: {
-        attempts: { include: { student: { include: { user: true } } } },
+        attempts: { include: { student: { include: { user: { select: userPublicSelect } } } } },
       },
     });
     if (!quiz) {

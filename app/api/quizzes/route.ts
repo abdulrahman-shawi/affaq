@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { notifyGradeStudentsAndParents } from "@/app/lib/notify";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { getSupervisorScope } from "@/app/lib/supervisorScope";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,11 @@ export async function GET() {
       teacherId = teacher.id;
     }
 
+    // ولي الأمر لا تخصه الاختبارات في أي صفحة — نمنعه من جلبها كلها مع محاولات الطلاب
+    if (sessionUser.role === "parent") {
+      return NextResponse.json([]);
+    }
+
     const quizzes = await prisma.quiz.findMany({
       // الطالب يرى الاختبارات المنشورة فقط — المسودات للمعلم والمدير
       where: sessionUser.role === "student"
@@ -42,9 +48,9 @@ export async function GET() {
             ? { teacherId }
             : {},
       include: {
-        teacher: { include: { user: true } },
+        teacher: { include: { user: { select: userPublicSelect } } },
         questions: true,
-        attempts: { include: { student: { include: { user: true } } } },
+        attempts: { include: { student: { include: { user: { select: userPublicSelect } } } } },
       },
       orderBy: { createdAt: "desc" },
     });

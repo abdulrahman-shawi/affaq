@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { isAdminAreaRole } from "@/app/lib/roles";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { getSupervisorClassIds } from "@/app/lib/supervisorScope";
 
 export const dynamic = "force-dynamic";
@@ -74,7 +75,7 @@ export async function PATCH(
       const slot = await prisma.timetableSlot.update({
         where: { id: params.id },
         data: { zoomLink },
-        include: { teacher: { include: { user: true } }, class: true },
+        include: { teacher: { include: { user: { select: userPublicSelect } } }, class: true },
       });
       return NextResponse.json(slot);
     }
@@ -121,7 +122,7 @@ export async function PATCH(
     const slot = await prisma.timetableSlot.update({
       where: { id: params.id },
       data,
-      include: { teacher: { include: { user: true } }, class: true },
+      include: { teacher: { include: { user: { select: userPublicSelect } } }, class: true },
     });
     return NextResponse.json(slot);
   } catch (e) {

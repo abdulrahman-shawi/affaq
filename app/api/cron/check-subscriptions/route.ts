@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import { userPublicSelect } from "@/app/lib/userSelect";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
         status: "active",
         subEndDate: { lt: now },
       },
-      include: { user: true },
+      include: { user: { select: userPublicSelect } },
     });
 
     if (expiredStudents.length === 0) {
@@ -37,7 +38,10 @@ export async function GET(req: Request) {
       data: { status: "expired" },
     });
 
-    const admins = await prisma.user.findMany({ where: { role: "admin" } });
+    const admins = await prisma.user.findMany({
+      where: { role: "admin" },
+      select: { id: true },
+    });
 
     await prisma.notification.createMany({
       data: admins.flatMap((admin) =>

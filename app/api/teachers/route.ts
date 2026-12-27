@@ -4,6 +4,7 @@ import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { isAdminAreaRole } from "@/app/lib/roles";
 import { getSupervisorScope } from "@/app/lib/supervisorScope";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { isPhoneTaken } from "@/app/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,10 @@ export async function GET() {
     const sessionUser = await getSessionUser();
     if (!sessionUser) {
       return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
+    }
+    // قائمة المعلمين للإدارة والمشرف والمعلم فقط — لا صفحة لدور آخر تستخدمها
+    if (!isAdminAreaRole(sessionUser.role) && sessionUser.role !== "teacher") {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
     }
     const scope = await getSupervisorScope(sessionUser);
 
@@ -25,7 +30,7 @@ export async function GET() {
             ],
           }
         : undefined,
-      include: { user: true, subjects: true, classes: true },
+      include: { user: { select: userPublicSelect }, subjects: true, classes: true },
       orderBy: { user: { name: "asc" } },
     });
     return NextResponse.json(teachers);
@@ -85,7 +90,7 @@ export async function POST(req: Request) {
           },
         },
       },
-      include: { user: true, subjects: true, classes: true },
+      include: { user: { select: userPublicSelect }, subjects: true, classes: true },
     });
 
     return NextResponse.json(teacher, { status: 201 });

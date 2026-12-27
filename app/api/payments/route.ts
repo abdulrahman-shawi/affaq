@@ -1,17 +1,37 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
+import { userPublicSelect } from "@/app/lib/userSelect";
 
 export const dynamic = "force-dynamic";
 
+// الأدمن يرى كل المدفوعات، والطالب يرى مدفوعاته هو فقط — بلا استثناءات
 export async function GET(req: Request) {
   try {
+    const sessionUser = await getSessionUser();
+    if (!sessionUser) {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
+    }
+
     const { searchParams } = new URL(req.url);
     const studentId = searchParams.get("studentId");
 
+    let where: Prisma.PaymentWhereInput | undefined;
+    if (sessionUser.role === "student") {
+      // الطالب محصور بسجله مهما أُرسل في studentId — لا يطّلع على غيره
+      where = { student: { userId: sessionUser.id } };
+    } else if (sessionUser.role !== "admin") {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+    } else if (studentId) {
+      where = { studentId };
+    }
+
     const payments = await prisma.payment.findMany({
-      where: studentId ? { studentId } : undefined,
-      include: { student: { include: { user: true, class: true } } },
+      where,
+      include: {
+        student: { include: { user: { select: userPublicSelect }, class: true } },
+      },
       orderBy: { date: "desc" },
     });
     return NextResponse.json(payments);
@@ -45,7 +65,9 @@ export async function POST(req: Request) {
         receiptUrl: receiptUrl || null,
         note: note || null,
       },
-      include: { student: { include: { user: true, class: true } } },
+      include: {
+        student: { include: { user: { select: userPublicSelect }, class: true } },
+      },
     });
 
     // تمديد الاشتراك بعدد الأشهر المدفوعة وإعادة تفعيل الطالب

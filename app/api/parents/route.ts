@@ -4,6 +4,7 @@ import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { isAdminAreaRole } from "@/app/lib/roles";
 import { getSupervisorClassIds } from "@/app/lib/supervisorScope";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { isPhoneTaken } from "@/app/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,10 @@ export async function GET() {
     if (!sessionUser) {
       return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
     }
+    // قائمة أولياء الأمور للإدارة والمشرف فقط — لا صفحة لدور آخر تستخدمها
+    if (!isAdminAreaRole(sessionUser?.role)) {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+    }
     const scoped = await getSupervisorClassIds(sessionUser);
 
     const parents = await prisma.parent.findMany({
@@ -21,8 +26,12 @@ export async function GET() {
         ? { children: { some: { classId: { in: scoped } } } }
         : undefined,
       include: {
-        user: true,
-        children: { include: { user: true } },
+        user: { select: userPublicSelect },
+        // أبناء ولي الأمر محصورون بصفوف إشراف المشرف — خارج نطاقه لا يظهرون
+        children: {
+          where: scoped ? { classId: { in: scoped } } : undefined,
+          include: { user: { select: userPublicSelect } },
+        },
       },
       orderBy: { user: { name: "asc" } },
     });
@@ -82,7 +91,7 @@ export async function POST(req: Request) {
           },
         },
       },
-      include: { user: true },
+      include: { user: { select: userPublicSelect } },
     });
 
     return NextResponse.json(parent, { status: 201 });

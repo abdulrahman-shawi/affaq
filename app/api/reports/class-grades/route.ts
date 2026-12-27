@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { newWorkbook, addSheet, styleHeaderRow, xlsxResponse } from "@/app/lib/excel";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export async function GET(req: Request) {
 
     const students = await prisma.student.findMany({
       where: { classId },
-      include: { user: true, grades: true },
+      include: { user: { select: userPublicSelect }, grades: true },
       orderBy: { user: { name: "asc" } },
     });
 

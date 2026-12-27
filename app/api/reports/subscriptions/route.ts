@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { getSessionUser } from "@/app/lib/auth";
 import { formatDate } from "@/app/lib/utils";
+import { userPublicSelect } from "@/app/lib/userSelect";
 import { newWorkbook, addSheet, styleHeaderRow, xlsxResponse } from "@/app/lib/excel";
 
 export const dynamic = "force-dynamic";
@@ -24,9 +25,9 @@ export async function GET() {
   try {
     const students = await prisma.student.findMany({
       include: {
-        user: true,
+        user: { select: userPublicSelect },
         class: true,
-        parent: { include: { user: true } },
+        parent: { include: { user: { select: userPublicSelect } } },
       },
     });
 
